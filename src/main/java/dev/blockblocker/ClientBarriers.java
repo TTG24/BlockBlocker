@@ -37,6 +37,10 @@ import java.util.function.Supplier;
  * an invisible block display, which can be placed anywhere: that puts them exactly where the shape is.</li>
  * </ul>
  * The server-side check in {@link BarrierListener} stays on as a backup.
+ * <p>
+ * The server also corrects a client's blocks by itself (after every click on one, for instance), which would take a fake
+ * block away until it was next sent. With PacketEvents running those corrections are changed on their way out
+ * ({@link ColliderPackets#keepFakeBlocks}); without it, the fake blocks are sent again a tick after the player clicks.
  */
 public class ClientBarriers implements Listener
 {
@@ -91,6 +95,13 @@ public class ClientBarriers implements Listener
 	/** Players who currently have any fake block or shulker around them (so a click of theirs might hit one). Thread-safe. */
 	private final Set<UUID> active = ConcurrentHashMap.newKeySet();
 	private final Map<UUID, Location> lastSafe = new HashMap<>();
+	/** The block state each player is shown at each faked position. Read from the network thread, so it is replaced whole. */
+	private final Map<UUID, Map<Pos, Integer>> shown = new ConcurrentHashMap<>();
+	/** What {@link #shown} was last made from, so it is only made again when that changes. */
+	private final Map<UUID, Wanted> shownFrom = new HashMap<>();
+	/** Players whose fake blocks are being sent again after a click (only without PacketEvents). */
+	private final Set<UUID> resending = new HashSet<>();
+	private int barrierId;
 	private final Set<UUID> capWarned = new HashSet<>();
 	private BlockData barrier;
 	private int counter;
@@ -209,13 +220,86 @@ public class ClientBarriers implements Listener
 	public void start()
 	{
 		barrier = Bukkit.createBlockData(Material.BARRIER);
+		if(useColliders)
+		{
+			barrierId = ColliderPackets.stateId(barrier);
+			ColliderPackets.keepFakeBlocks((player, x, y, z) ->
+			{
+				Map<Pos, Integer> mine = shown.get(player.getUniqueId());
+				Integer id = mine == null ? null : mine.get(new Pos(x, y, z));
+				return id == null ? -1 : id;
+			});
+		}
 		Bukkit.getPluginManager().registerEvents(this, plugin);
 		Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 2L);
+	}
+
+	/** What the network thread is to keep showing this player (before anything is sent or restored). */
+	private void publish(UUID player, Wanted wanted)
+	{
+		if(!useColliders || shownFrom.get(player) == wanted)
+			return;
+		Map<Pos, Integer> now = new HashMap<>();
+		for(Pos pos : wanted.air())
+			now.put(pos, barrierId);
+		for(Map.Entry<Pos, BlockData> e : wanted.fake().entrySet())
+			now.put(e.getKey(), ColliderPackets.stateId(e.getValue()));
+		shownFrom.put(player, wanted);
+		if(now.isEmpty())
+			shown.remove(player);
+		else
+			shown.put(player, Map.copyOf(now));
+	}
+
+	private void unpublish(UUID player)
+	{
+		shown.remove(player);
+		shownFrom.remove(player);
+	}
+
+	/** Another world has other blocks at the same positions (arena copies especially): nothing of ours is there yet. */
+	@EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+	public void onTeleport(org.bukkit.event.player.PlayerTeleportEvent event)
+	{
+		if(event.getTo() != null && event.getFrom().getWorld() != event.getTo().getWorld())
+			unpublish(event.getPlayer().getUniqueId());
+	}
+
+	@EventHandler
+	public void onClick(org.bukkit.event.player.PlayerInteractEvent event)
+	{
+		resendSoon(event.getPlayer());
+	}
+
+	@EventHandler
+	public void onSwing(org.bukkit.event.player.PlayerAnimationEvent event)
+	{
+		resendSoon(event.getPlayer());
+	}
+
+	/** Without PacketEvents: the server answers a click with the real blocks, so the fake ones go out again right after. */
+	private void resendSoon(Player p)
+	{
+		UUID id = p.getUniqueId();
+		if(useColliders || !states.containsKey(id) || !resending.add(id))
+			return;
+		Bukkit.getScheduler().runTaskLater(plugin, () ->
+		{
+			resending.remove(id);
+			State st = states.get(id);
+			if(st == null || !p.isOnline() || !p.getWorld().getName().equals(st.world))
+				return;
+			for(Pos pos : st.sent)
+				p.sendBlockChange(new Location(p.getWorld(), pos.x(), pos.y(), pos.z()),
+						st.fakeSent.getOrDefault(pos, barrier));
+		}, 1L);
 	}
 
 	/** Puts everything back to what the server really has. */
 	public void shutdown()
 	{
+		shown.clear();
+		shownFrom.clear();
 		for(Map.Entry<UUID, State> e : states.entrySet())
 		{
 			Player p = Bukkit.getPlayer(e.getKey());
@@ -244,6 +328,7 @@ public class ClientBarriers implements Listener
 			return;
 		destroyColliders(p, st.colliders.values());
 		st.colliders.clear();
+		unpublish(p.getUniqueId());
 		// The client reloads the chunks, which wipes the fake blocks too: send them again on the next run (they used to come
 		// back only with the next timed resend, up to a second later, and the player could walk into the barrier meanwhile)
 		st.sent.clear();
@@ -273,6 +358,7 @@ public class ClientBarriers implements Listener
 		capWarned.remove(event.getPlayer().getUniqueId());
 		nearColliders.remove(event.getPlayer().getUniqueId());
 		wantedCache.remove(event.getPlayer().getUniqueId());
+		unpublish(event.getPlayer().getUniqueId());
 		State st = states.remove(event.getPlayer().getUniqueId());
 		if(st != null)
 			st.colliders.values().forEach(this::forgetIds);
@@ -367,7 +453,8 @@ public class ClientBarriers implements Listener
 				st.world = world;
 			}
 
-			// Fake barrier blocks (air cells).
+			// Fake barrier blocks (air cells). Published first: what is restored below must go out as the real block.
+			publish(p.getUniqueId(), wanted);
 			for(Pos old : st.sent)
 				if(!wanted.air().contains(old) && !wanted.fake().containsKey(old))
 					restore(p, old);

@@ -3,6 +3,7 @@ package dev.blockblocker;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
+import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAnimation;
@@ -13,7 +14,9 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
@@ -21,7 +24,9 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
+import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import io.github.retrooper.packetevents.util.SpigotReflectionUtil;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -168,6 +173,67 @@ final class ColliderPackets
 	{
 		PacketEvents.getAPI().getPlayerManager().sendPacket(player,
 				new WrapperPlayServerEntityMetadata(entityId, List.of(new EntityData<>(0, EntityDataTypes.BYTE, visible ? (byte) 0x40 : (byte) 0x20))));
+	}
+
+	/** What a player is being shown instead of the real block. Called on the network thread: keep it thread-safe. */
+	interface FakeBlocks
+	{
+		/** The block state id this player should see at this position, or -1 where nothing of ours is shown. */
+		int shownAt(Player player, int x, int y, int z);
+	}
+
+	static int stateId(BlockData data)
+	{
+		return SpigotConversionUtil.fromBukkitBlockData(data).getGlobalId();
+	}
+
+	/**
+	 * The server tells a client what is really at a position whenever it thinks the client may be wrong: after every
+	 * click on a block, for the clicked position and the one beside it, and when something near changes. At a position
+	 * where we show a fake block that wiped it, and the player could walk in until it was next sent. Those messages are
+	 * changed on their way out to say the fake block instead.
+	 */
+	static void keepFakeBlocks(FakeBlocks fakes)
+	{
+		PacketEvents.getAPI().getEventManager().registerListener(new PacketListenerAbstract()
+		{
+			@Override
+			public void onPacketSend(PacketSendEvent event)
+			{
+				Object type = event.getPacketType();
+				if(type != PacketType.Play.Server.BLOCK_CHANGE && type != PacketType.Play.Server.MULTI_BLOCK_CHANGE)
+					return;
+				Object who = event.getPlayer();
+				if(!(who instanceof Player player))
+					return;
+
+				if(type == PacketType.Play.Server.BLOCK_CHANGE)
+				{
+					var packet = new WrapperPlayServerBlockChange(event);
+					var at = packet.getBlockPosition();
+					int fake = fakes.shownAt(player, at.getX(), at.getY(), at.getZ());
+					if(fake >= 0 && fake != packet.getBlockId())
+					{
+						packet.setBlockID(fake);
+						event.markForReEncode(true);
+					}
+					return;
+				}
+				var packet = new WrapperPlayServerMultiBlockChange(event);
+				boolean changed = false;
+				for(var block : packet.getBlocks())
+				{
+					int fake = fakes.shownAt(player, block.getX(), block.getY(), block.getZ());
+					if(fake >= 0 && fake != block.getBlockId())
+					{
+						block.setBlockId(fake);
+						changed = true;
+					}
+				}
+				if(changed)
+					event.markForReEncode(true);
+			}
+		});
 	}
 
 	/** What BlockBlocker wants to know about clicks. Every method is called on the network thread: keep it thread-safe. */
