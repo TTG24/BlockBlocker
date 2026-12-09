@@ -13,9 +13,10 @@ respect-partial-blocks: true
 # /block reload turns them all back on.
 disable-seconds: 60
 
-# Right-clicking while holding this item works like /block pick (shows the name of the barrier you look at, with
-# switch off/on buttons). Only for players with the blockblocker permission; the click does nothing else.
-# Not used while editing a custom barrier. "none" = off.
+# The BlockBlocker tool (/block tool gives it) is this item, marked as the tool. Right-clicking while holding it works
+# like /block pick (shows the name of the barrier you look at, with switch off/on buttons). Only the tool does this: a
+# plain item of this kind (MZ's guns are bones) is left alone. Only for players with the blockblocker permission; the
+# click does nothing else. Not used while editing a custom barrier. "none" = no tool.
 pick-item: BONE
 
 # GrimAC (anti-cheat) doesn't model BlockBlocker's small invisible shulkers exactly, so right next to them it can think a

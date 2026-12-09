@@ -128,6 +128,7 @@ public class BlockBlocker extends JavaPlugin implements TabExecutor, Listener
 		store.setBlockFill(getConfig().getBoolean("block-fill-cell", false));
 		store.setConnectShapes(getConfig().getBoolean("connect-shapes", true));
 		store.setCopyPartial(getConfig().getBoolean("shape-copy-partial-blocks", true));
+		toolKey = new org.bukkit.NamespacedKey(this, "tool");
 		loadPickItem();
 		getServer().getPluginManager().registerEvents(new BarrierListener(store), this);
 		getServer().getPluginManager().registerEvents(this, this);
@@ -260,6 +261,16 @@ public class BlockBlocker extends JavaPlugin implements TabExecutor, Listener
 	{
 		return store.hasBarriersIn(world.getName())
 				&& store.intersects(world, new org.bukkit.util.BoundingBox(x + 0.2, y + 0.05, z + 0.2, x + 0.8, y + 0.95, z + 0.8));
+	}
+
+	/**
+	 * Public API for other plugins (called by reflection): is this barrier cell solid like a block, so its top is ground a mob
+	 * may stand on? False for thin pieces (bar or fence shapes copied into the air above a railing, edge plates): those are
+	 * walls only. Main thread only.
+	 */
+	public boolean isBarrierGround(org.bukkit.World world, int x, int y, int z)
+	{
+		return store.hasBarriersIn(world.getName()) && store.groundAt(world, x, y, z);
 	}
 
 	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -518,6 +529,7 @@ public class BlockBlocker extends JavaPlugin implements TabExecutor, Listener
 				msg(sender, "Run it again later to measure the time in between (e.g. play/edit for 30 s, then /bb perf).", NamedTextColor.GRAY);
 			}
 			case "pick" -> togglePick(sender);
+			case "tool" -> giveTool(sender);
 			case "debug" -> toggleDebug(sender);
 			case "shulkers" -> toggleShulkers(sender);
 			case "info" -> info(sender);
@@ -651,7 +663,55 @@ public class BlockBlocker extends JavaPlugin implements TabExecutor, Listener
 			return false;
 		if(customEditor != null && customEditor.isEditing(player.getUniqueId()))
 			return false; // the editor needs right-clicks for placing cubes
-		return player.getInventory().getItemInMainHand().getType() == pickItem;
+		return isTool(player.getInventory().getItemInMainHand());
+	}
+
+	/**
+	 * The tool item: the pick item with this tag. Only the tool picks: a plain bone (MZ's guns are bones with a model) is
+	 * just an item.
+	 */
+	private org.bukkit.NamespacedKey toolKey;
+
+	private boolean isTool(org.bukkit.inventory.ItemStack item)
+	{
+		if(item == null || item.getType() != pickItem || toolKey == null)
+			return false;
+		var meta = item.getItemMeta();
+		return meta != null && meta.getPersistentDataContainer().has(toolKey, org.bukkit.persistence.PersistentDataType.BYTE);
+	}
+
+	private org.bukkit.inventory.ItemStack makeTool()
+	{
+		org.bukkit.inventory.ItemStack tool = new org.bukkit.inventory.ItemStack(pickItem);
+		tool.editMeta(meta ->
+		{
+			meta.customName(Component.text("BlockBlocker Tool", NamedTextColor.GOLD).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+			meta.lore(List.of(
+					Component.text("Right-click: name of the barrier you look at", NamedTextColor.GRAY).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false),
+					Component.text("Sneak + right-click: switch its shape mode", NamedTextColor.GRAY).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)));
+			meta.setEnchantmentGlintOverride(true);
+			meta.getPersistentDataContainer().set(toolKey, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
+		});
+		return tool;
+	}
+
+	/** /block tool: gives the tool (the only item that picks on right-click). */
+	private void giveTool(CommandSender sender)
+	{
+		if(!(sender instanceof Player player))
+		{
+			msg(sender, "Only players can use this.", NamedTextColor.RED);
+			return;
+		}
+		if(pickItem == null)
+		{
+			msg(sender, "pick-item is \"none\" in the config: there is no tool.", NamedTextColor.RED);
+			return;
+		}
+		for(org.bukkit.inventory.ItemStack left : player.getInventory().addItem(makeTool()).values())
+			player.getWorld().dropItem(player.getLocation(), left);
+		msg(sender, "Here is the BlockBlocker tool: right-click a barrier to see its name, sneak + right-click to switch its shape mode. Plain "
+				+ pickItem.name().toLowerCase(Locale.ROOT) + " items do nothing.", NamedTextColor.GREEN);
 	}
 
 	/** Last pick-item report per player: one right-click arrives as several events/packets, so report only once. */
@@ -1146,7 +1206,7 @@ public class BlockBlocker extends JavaPlugin implements TabExecutor, Listener
 				.append(Component.text("[Normal]", shaped ? NamedTextColor.WHITE : NamedTextColor.DARK_GRAY).clickEvent(ClickEvent.runCommand("/block shapes " + name + " off")))
 				.append(Component.text(" "))
 				.append(Component.text("[Follow shape]", shaped ? NamedTextColor.DARK_GRAY : NamedTextColor.WHITE).clickEvent(ClickEvent.runCommand("/block shapes " + name + " on")))
-				.append(Component.text("  (sneak + right-click with the " + (pickItem == null ? "pick item" : pickItem.name().toLowerCase(Locale.ROOT)) + " to swap)", NamedTextColor.DARK_GRAY)));
+				.append(Component.text("  (sneak + right-click with the BlockBlocker tool to swap)", NamedTextColor.DARK_GRAY)));
 		if(!shaped)
 			return;
 		sendConnectRow(player, b);
@@ -1334,6 +1394,7 @@ public class BlockBlocker extends JavaPlugin implements TabExecutor, Listener
 			case "show", "s" -> "show";
 			case "perf", "lag" -> "perf";
 			case "pick", "p" -> "pick";
+			case "tool", "wand" -> "tool";
 			case "debug", "dbg" -> "debug";
 			case "shulkers", "sh" -> "shulkers";
 			case "info", "i" -> "info";
@@ -2071,7 +2132,8 @@ public class BlockBlocker extends JavaPlugin implements TabExecutor, Listener
 				"/" + label + " [add|a] [name] - block off your selection (plain full blocks)",
 				"/" + label + " addshape|as [name] - same, but air above/below bars, fences, panes and walls copies their shape",
 				"/" + label + " why - what the barrier does in the cell you look at, and why (shape, copies, MZ windows)",
-				"/" + label + " shapes <name> [on|off] - switch an existing barrier between normal (off) and follow-shape (on) blocking; leave out the name for the one last picked. Or sneak + right-click it with the pick item (bone)",
+				"/" + label + " shapes <name> [on|off] - switch an existing barrier between normal (off) and follow-shape (on) blocking; leave out the name for the one last picked. Or sneak + right-click it with the tool (/" + label + " tool)",
+				"/" + label + " tool - get the BlockBlocker tool: right-click a barrier to see its name (plain bones do nothing)",
 				"/" + label + " remove|rm <name>",
 				"/" + label + " edit|e <name> <select|apply|expand|contract|shift|rename> - change an existing barrier (see /" + label + " edit)",
 				"/" + label + " edge <name> <north|south|east|west|me|off> - make a barrier a thin wall on one side of its cells",
@@ -2099,7 +2161,7 @@ public class BlockBlocker extends JavaPlugin implements TabExecutor, Listener
 			return out;
 		if(args.length == 1)
 		{
-			for(String s : List.of("add", "addshape", "shapes", "connect", "why", "perf", "remove", "edit", "edge", "custom", "list", "tp", "show", "pick", "info", "off", "on", "debug", "shulkers", "clear", "reload"))
+			for(String s : List.of("add", "addshape", "shapes", "connect", "why", "perf", "remove", "edit", "edge", "custom", "list", "tp", "show", "pick", "tool", "info", "off", "on", "debug", "shulkers", "clear", "reload"))
 				if(s.startsWith(args[0].toLowerCase(Locale.ROOT)))
 					out.add(s);
 		}

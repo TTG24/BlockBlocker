@@ -20,8 +20,8 @@ the cell already holds a block. Jars are on the [releases page](https://github.c
 - **Built for [MinecraftZombies](https://github.com/TTG24/MZ-Minecraft-Zombies).** Barriers are copied into MZ's
   arena copies, MZ's zombie windows can get the same smooth collision, and sword hits and sign clicks pass through
   the invisible wall to what is behind it.
-- **Easy to check.** `/block show` outlines barriers in red (only you see them), and right-clicking with a bone
-  shows a barrier's name, type and buttons to switch or edit it.
+- **Easy to check.** `/block show` outlines barriers in red (only you see them), and right-clicking with the BlockBlocker tool
+  (`/block tool`) shows a barrier's name, type and buttons to switch or edit it.
 
 ## Requirements
 
@@ -56,6 +56,7 @@ alias `/bb`, and most commands have a short form (shown in brackets).
 | `/block list` (`ls`) / `/block tp <name>` (`t`) | List barriers / teleport above one. |
 | `/block show [name...]` (`s`) | Toggle red outlines of all barriers, or only the named ones. |
 | `/block pick` (`p`) / `/block info` (`i`) / `/block why` | Name of the barrier you right-click / look at, and what it does in that cell. |
+| `/block tool` | Get the BlockBlocker tool: right-click a barrier with it for its name and buttons, sneak + right-click to switch its shape mode. A plain bone does nothing. |
 | `/block off [name] [seconds]` / `/block on [name]` | Switch a barrier off for a while (default `disable-seconds`, `0` = until `on`), or back on. |
 | `/block reload` (`rl`) | Re-read `data.yml` and the config. |
 | `/block debug`, `/block shulkers` (`sh`), `/block perf` | Troubleshooting: explain sword swings, show the invisible shulkers, and print timings. |
@@ -89,7 +90,7 @@ alias `/bb`, and most commands have a short form (shown in brackets).
 | `attack-through`, `attack-through-full-blocks` | `true` | Sword swings that hit the invisible wall reach the creature behind it. |
 | `click-through` | `true` | Right-clicks on the invisible wall reach the real block behind it, such as a gun sign. |
 | `grim-ignore-near-shulkers` | `true` | Ignore GrimAC movement flags right next to the invisible shulkers. |
-| `pick-item` | `BONE` | Right-click a barrier with this item to pick it. |
+| `pick-item` | `BONE` | The item the BlockBlocker tool (`/block tool`) is made of. Only the tool picks; plain items of this kind are left alone. |
 | `disable-seconds` | `60` | How long `/block off` lasts. |
 
 Barriers are saved in `plugins/BlockBlocker/data.yml`.

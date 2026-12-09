@@ -997,9 +997,25 @@ public class BarrierStore
 	}
 
 	/**
-	 * Like {@link #intersects}, but only counting barrier cells whose real block has no collision (air, grass...). Used for
-	 * "is a mob standing on nothing but a barrier": a barrier cell holding a real block (iron bars in a floor) is ground.
+	 * Is this cell of a barrier solid like a block where it can be stood on: does one of its solid parts cover the middle of
+	 * the cell right up to its top? A thin piece (a copied bar or fence shape, an edge plate, a thin custom box) is a wall:
+	 * nothing to stand on, so route planners must not treat its top as ground.
 	 */
+	public boolean groundAt(World world, int x, int y, int z)
+	{
+		BoundingBox probe = new BoundingBox(x + 0.3, y + 0.9, z + 0.3, x + 0.7, y + 0.99, z + 0.7);
+		for(CachedBox c : candidates(world.getName(), probe))
+		{
+			if(!c.box().overlaps(probe) || !c.barrier().contains(x, y, z))
+				continue;
+			for(BoundingBox cell : cellBoxes(world, c.barrier(), x, y, z))
+				if(cell.getMinX() <= x + 0.3 && cell.getMaxX() >= x + 0.7 && cell.getMinZ() <= z + 0.3 && cell.getMaxZ() >= z + 0.7
+						&& cell.getMaxY() >= y + 0.99)
+					return true;
+		}
+		return false;
+	}
+
 	/** Name of a barrier overlapping the box (for debug messages), or null. */
 	public String nameAt(World world, BoundingBox box)
 	{
