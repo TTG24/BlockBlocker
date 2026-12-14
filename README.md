@@ -134,10 +134,6 @@ Requires JDK 25 (Gradle can download one). The jar is written to `build/libs/`; 
 - [MZ-Minecraft-Zombies](https://github.com/TTG24/MZ-Minecraft-Zombies): the MinecraftZombies server plugin (round-based zombie arenas).
 - [MZ-Movement](https://github.com/TTG24/MZ-Movement): the Fabric client mod (tactical movement, zombie animations, crawlers, gore).
 
-## License and credits
+## License
 
-BlockBlocker is released under the [MIT License](LICENSE). It uses the separately installed
-[PacketEvents](https://github.com/retrooper/packetevents) plugin (GPL-3.0), which is not bundled in the jar; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Author: [TTG24](https://github.com/TTG24)
+BlockBlocker is released under the [MIT License](LICENSE). Copyright (c) 2026 [TTG24](https://github.com/TTG24).
