@@ -26,16 +26,17 @@ the cell already holds a block. Jars are on the [releases page](https://github.c
 ## Requirements
 
 - Paper or Purpur, Minecraft **26.3**, Java **25**
+- **[PacketEvents](https://modrinth.com/plugin/packetevents)** (required): install the packetevents plugin, 2.14.0 or
+  newer. BlockBlocker does not load without it.
 - **WorldEdit or FastAsyncWorldEdit** to make selections
 - Optional: [GrimAC](https://modrinth.com/plugin/grimac) (BlockBlocker tells it to ignore the invisible colliders)
-
-PacketEvents is bundled in the jar, so there is nothing else to install.
 
 ## Installation
 
 1. Download `BlockBlocker-<version>.jar` from the [releases page](https://github.com/TTG24/BlockBlocker/releases),
    or [build it](#building).
-2. Put it in `plugins/` and restart the server.
+2. Put it in `plugins/`, together with the [packetevents](https://modrinth.com/plugin/packetevents) plugin if the
+   server doesn't have it yet, and restart the server.
 
 ## Commands
 
@@ -126,7 +127,7 @@ to your `softdepend` so it loads first.
 ./gradlew build        # gradlew.bat build on Windows
 ```
 
-Requires JDK 25 (Gradle can download one). The jar, with PacketEvents included, is written to `build/libs/`.
+Requires JDK 25 (Gradle can download one). The jar is written to `build/libs/`; PacketEvents is not bundled.
 
 ## Related projects
 
@@ -135,8 +136,8 @@ Requires JDK 25 (Gradle can download one). The jar, with PacketEvents included, 
 
 ## License and credits
 
-BlockBlocker's source code is released under the [MIT License](LICENSE). The built jar bundles
-[PacketEvents](https://github.com/retrooper/packetevents) (GPL-3.0) and [Adventure](https://github.com/KyoriPowered/adventure);
-see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before redistributing a built jar.
+BlockBlocker is released under the [MIT License](LICENSE). It uses the separately installed
+[PacketEvents](https://github.com/retrooper/packetevents) plugin (GPL-3.0), which is not bundled in the jar; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Author: [TTG24](https://github.com/TTG24)

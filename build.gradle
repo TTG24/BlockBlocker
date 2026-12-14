@@ -1,10 +1,9 @@
 plugins {
     id 'java'
-    id 'com.gradleup.shadow' version '9.6.1'
 }
 
 group = 'dev.blockblocker'
-version = '1.2.0'
+version = '1.2.1'
 
 base.archivesName.set('BlockBlocker')
 
@@ -31,28 +30,11 @@ dependencies {
     compileOnly('com.fastasyncworldedit:FastAsyncWorldEdit-Bukkit:2.16.1') {
         exclude group: 'org.yaml'
     }
-    // Bundled (shaded) into our jar - the server does NOT need PacketEvents installed. Used only for the optional
-    // client-side shulker colliders. All of its dependencies (adventure nbt/key/examination...) are bundled too; where Paper
-    // already provides a class, the server's copy is loaded first, so duplicates are harmless.
-    implementation 'com.github.retrooper:packetevents-spigot:2.14.0'
+    // PacketEvents comes from the server's packetevents plugin (a required dependency, see plugin.yml). It is not bundled:
+    // a bundled copy was most of the jar (5.8 MB) and ran a second PacketEvents next to the plugin, handling every packet twice.
+    compileOnly 'com.github.retrooper:packetevents-spigot:2.14.0'
     // GrimAC API (optional at runtime): ignore Grim movement flags right next to our client-side shulkers.
     compileOnly 'ac.grim.grimac:GrimAPI:1.6.0.13'
-}
-
-// Only the shaded jar (with PacketEvents bundled) is useful; skip the "-plain" one.
-jar {
-    enabled = false
-}
-
-shadowJar {
-    archiveClassifier.set('')
-    // Relocated so it can never clash with a PacketEvents plugin that is also installed on the server.
-    relocate 'com.github.retrooper.packetevents', 'dev.blockblocker.libs.packetevents.api'
-    relocate 'io.github.retrooper.packetevents', 'dev.blockblocker.libs.packetevents.impl'
-}
-
-tasks.build {
-    dependsOn tasks.shadowJar
 }
 
 processResources {

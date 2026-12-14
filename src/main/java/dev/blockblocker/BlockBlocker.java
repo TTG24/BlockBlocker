@@ -84,7 +84,7 @@ public class BlockBlocker extends JavaPlugin implements TabExecutor, Listener
 	{
 		saveDefaultConfig();
 		mergeDefaultConfig();
-		// Experimental: needs a restart (not /block reload) to change, because PacketEvents starts with the server.
+		// Experimental: needs a restart (not /block reload) to change; the packet listeners are set up at startup.
 		collidersWanted = getConfig().getBoolean("shulker-colliders", false) && ColliderPackets.load(this);
 	}
 

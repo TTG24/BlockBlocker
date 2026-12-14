@@ -23,7 +23,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
-import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
+import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import io.github.retrooper.packetevents.util.SpigotReflectionUtil;
 import org.bukkit.block.data.BlockData;
@@ -35,8 +35,9 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 /**
- * The only class that touches PacketEvents (bundled and relocated into our jar). It sends an invisible shulker to ONE
- * player's client, purely as a packet: the server never creates an entity, so no real entity exists anywhere.
+ * The only class that touches PacketEvents (the server's packetevents plugin, a required dependency). It sends an
+ * invisible shulker to ONE player's client, purely as a packet: the server never creates an entity, so no real entity
+ * exists anywhere.
  * A closed shulker is exactly 1x1x1 and solid to the player's client, so the client collides with a full cell.
  */
 final class ColliderPackets
@@ -61,20 +62,25 @@ final class ColliderPackets
 	{
 	}
 
-	/** Call from onLoad. @return false if PacketEvents could not be set up (the plugin keeps working without colliders). */
+	/** Our packet listeners on the shared PacketEvents, taken off again when BlockBlocker is disabled. */
+	private static final List<PacketListenerCommon> listeners = new java.util.ArrayList<>();
+
+	/**
+	 * Call from onLoad. PacketEvents is the server's packetevents plugin (a required dependency, loaded before us), which
+	 * sets up and starts its API itself; BlockBlocker only uses it. @return false if it is not there (no colliders then).
+	 */
 	static boolean load(JavaPlugin plugin)
 	{
 		try
 		{
-			PacketEvents.setAPI(SpigotPacketEventsBuilder.build(plugin));
-			PacketEvents.getAPI().getSettings().checkForUpdates(false).bStats(false);
-			PacketEvents.getAPI().load();
-			loaded = true;
+			loaded = PacketEvents.getAPI() != null && PacketEvents.getAPI().isLoaded();
 		}
 		catch(Throwable t)
 		{
-			plugin.getLogger().log(Level.WARNING, "PacketEvents could not be loaded; shulker colliders are disabled.", t);
+			loaded = false;
 		}
+		if(!loaded)
+			plugin.getLogger().warning("The packetevents plugin is not loaded; shulker colliders are disabled.");
 		return loaded;
 	}
 
@@ -85,20 +91,23 @@ final class ColliderPackets
 			return false;
 		try
 		{
-			PacketEvents.getAPI().init();
-			ready = true;
+			ready = PacketEvents.getAPI().isInitialized();
 		}
 		catch(Throwable t)
 		{
-			plugin.getLogger().log(Level.WARNING, "PacketEvents could not start; shulker colliders are disabled.", t);
+			ready = false;
 		}
+		if(!ready)
+			plugin.getLogger().warning("The packetevents plugin did not start; shulker colliders are disabled.");
 		return ready;
 	}
 
+	/** Takes our listeners off the shared PacketEvents (never stops it: it belongs to the packetevents plugin). */
 	static void terminate()
 	{
-		if(ready)
-			PacketEvents.getAPI().terminate();
+		if(ready && !listeners.isEmpty())
+			PacketEvents.getAPI().getEventManager().unregisterListeners(listeners.toArray(new PacketListenerCommon[0]));
+		listeners.clear();
 		ready = false;
 	}
 
@@ -195,7 +204,7 @@ final class ColliderPackets
 	 */
 	static void keepFakeBlocks(FakeBlocks fakes)
 	{
-		PacketEvents.getAPI().getEventManager().registerListener(new PacketListenerAbstract()
+		listeners.add(PacketEvents.getAPI().getEventManager().registerListener(new PacketListenerAbstract()
 		{
 			@Override
 			public void onPacketSend(PacketSendEvent event)
@@ -233,7 +242,7 @@ final class ColliderPackets
 				if(changed)
 					event.markForReEncode(true);
 			}
-		});
+		}));
 	}
 
 	/** What BlockBlocker wants to know about clicks. Every method is called on the network thread: keep it thread-safe. */
@@ -264,7 +273,7 @@ final class ColliderPackets
 	 */
 	static void listenForClicks(ClickHooks hooks)
 	{
-		PacketEvents.getAPI().getEventManager().registerListener(new PacketListenerAbstract()
+		listeners.add(PacketEvents.getAPI().getEventManager().registerListener(new PacketListenerAbstract()
 		{
 			@Override
 			public void onPacketReceive(PacketReceiveEvent event)
@@ -308,7 +317,7 @@ final class ColliderPackets
 						hooks.blockClicked(player, packet.getBlockPosition().getX(), packet.getBlockPosition().getY(), packet.getBlockPosition().getZ());
 				}
 			}
-		});
+		}));
 	}
 
 	static void destroy(Player player, int[] entityIds)
