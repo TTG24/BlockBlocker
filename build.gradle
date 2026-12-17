@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.blockblocker'
-version = '1.2.1'
+version = '1.2.2'
 
 base.archivesName.set('BlockBlocker')
 
@@ -22,7 +22,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly 'io.papermc.paper:paper-api:26.3.build.194-stable'
+    compileOnly 'io.papermc.paper:paper-api:26.4.build.71-alpha'
     // FAWE provides the com.sk89q.worldedit API (selections). Server supplies it at runtime.
     compileOnly('com.fastasyncworldedit:FastAsyncWorldEdit-Core:2.16.1') {
         exclude group: 'org.yaml'
@@ -32,7 +32,7 @@ dependencies {
     }
     // PacketEvents comes from the server's packetevents plugin (a required dependency, see plugin.yml). It is not bundled:
     // a bundled copy was most of the jar (5.8 MB) and ran a second PacketEvents next to the plugin, handling every packet twice.
-    compileOnly 'com.github.retrooper:packetevents-spigot:2.14.0'
+    compileOnly 'com.github.retrooper:packetevents-spigot:2.15.1'
     // GrimAC API (optional at runtime): ignore Grim movement flags right next to our client-side shulkers.
     compileOnly 'ac.grim.grimac:GrimAPI:1.6.0.13'
 }
